@@ -1,136 +1,88 @@
-# Mini Content Ingestion + Adaptive Quiz Engine
+# Peblo Technical Documentation
 
-Professional backend system for educational content processing and adaptive assessment.
+## 🏗 Project Structure
 
-## 1. Project Overview
-This project is an AI-driven backend system designed to transform educational PDFs into interactive learning experiences. It automates the extraction and chunking of content, utilizes Large Language Models (LLM) for high-quality question generation, and provides a dynamic quiz platform that adjusts to a student's performance in real-time.
+Peblo follows a modular FastAPI architecture, separating concerns across API routes, business logic (services), and data management.
 
-## 2. System Architecture
-The system follows a modular micro-service inspired architecture within a FastAPI framework:
-- **Ingestion Layer**: Handles PDF uploads and metadata extraction.
-- **Processing Layer**: Performs semantic text extraction and chunking using PyMuPDF.
-- **AI Intelligence Layer**: Integrates with Google Gemini API to generate structured quiz questions (MCQ, TF, FIB).
-- **Data Persistence**: Uses SQLAlchemy ORM with a SQLite database for structured storage of sources, chunks, questions, and student progress.
-- **Adaptive Engine**: Processes student answers and dynamically updates the mastery track.
-
-## 3. Folder Structure
 ```text
 peblo-quiz-engine/
 ├── app/
-│   ├── api/                # REST API endpoints (FastAPI routers)
-│   ├── llm/                # AI integration and prompt management
-│   ├── models/             # SQLAlchemy database models
-│   ├── schemas/            # Pydantic data validation models
-│   ├── services/           # Core business and adaptive logic
-│   ├── static/             # Frontend assets (UI layer)
-│   ├── utils/              # Helper utilities (PDF parsing, metadata)
-│   ├── database.py         # DB connection and session management
-│   └── main.py             # Application entry point
-├── data/
-│   └── uploaded_pdfs/      # Temporary storage for ingested documents
-├── .env                    # Environment secrets
-├── peblo.db                # Persistent SQLite storage
-└── requirements.txt        # Project dependencies
+│   ├── api/                # API Endpoints (FastAPI Routers)
+│   ├── llm/                # Gemini Integration & Prompt Templates
+│   ├── models/             # SQLAlchemy Database Models
+│   ├── schemas/            # Pydantic Models for Validation
+│   ├── services/           # Core Business Logic (Ingestion, Generation, Adaptive Logic)
+│   ├── static/             # Frontend Assets (HTML, CSS, JS)
+│   ├── database.py         # SQLAlchemy Setup
+│   └── main.py             # Entry Point
+├── data/                   # PDF Storage
+├── peblo.db                # SQLite Database
+└── README.md               # Quick Start
 ```
 
-## 4. Setup Instructions
-1. **Clone the repository**:
-   ```bash
-   git clone <repository-url>
-   cd peblo-quiz-engine
-   ```
-2. **Create a virtual environment**:
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # Windows: venv\Scripts\activate
-   ```
-3. **Install dependencies**:
-   ```bash
-   pip install -r requirements.txt
-   ```
-4. **Configure Environment**:
-   Copy the example environment file and add your Gemini API key.
-   ```bash
-   cp .env.example .env
-   ```
+## 📐 Architecture & Tech Stack
 
-## 5. Environment Variables (.env.example)
-```env
-GEMINI_API_KEY=your_gemini_api_key_here
-DATABASE_URL=sqlite:///./peblo.db
-```
+- **Backend**: FastAPI (Python)
+- **Database**: SQLite (SQLAlchemy ORM)
+- **AI Engine**: Google Gemini Pro
+- **Frontend**: Vanilla JS, Tailwind CSS (CDN)
+- **PDF Processing**: PyMuPDF / semantic chunking logic
 
-## 6. API Endpoints
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `POST` | `/api/ingest` | Uploads and processes a new PDF document. |
-| `POST` | `/api/generate-quiz` | Triggers AI question generation for a specific source. |
-| `POST` | `/api/quiz` | Retrieves personalized questions based on student progress. |
-| `POST` | `/api/submit-answer` | Submits a student's answer and updates their adaptive stats. |
+## 🔄 Flow of Execution
 
-## 7. Example API Requests and Responses
+1.  **Ingestion Phase**:
+    - User uploads a PDF with a specific naming convention (metadata).
+    - `ingestion_service` parses the PDF, extracts text, and uses `chunk_service` to create semantic blocks.
+    - Metadata and chunks are stored in the database.
+2.  **Generation Phase**:
+    - User triggers generation for a `source_id`.
+    - `question_generation_service` fetches chunks, batches them, and prompts Gemini to generate MCQ/TF/FIB questions.
+    - Questions are parsed from JSON and stored with difficulty tags.
+3.  **Quiz Phase**:
+    - Student starts a quiz. `quiz_service` initializes `StudentProgress`.
+    - Questions are fetched based on the student's `current_difficulty`.
+4.  **Adaptive Feedback Loop**:
+    - Student submits an answer.
+    - `answer_service` validates the response, updates stats, and **adjusts difficulty** dynamically (Correct -> Level Up; Incorrect -> Level Down).
 
-### Generate Quiz
-**Request:**
-```json
-{
-  "source_id": 1
-}
-```
-**Response:**
-```json
-{
-  "message": "Quiz questions generated successfully",
-  "questions_created": 15
-}
-```
+## 🗄 Database Structure
 
-### Submit Answer
-**Request:**
-```json
-{
-  "student_id": "STU123",
-  "question_id": 45,
-  "selected_answer": "Option A"
-}
-```
-**Response:**
-```json
-{
-  "correct": true,
-  "correct_answer": "Option A",
-  "new_difficulty": "medium",
-  "score": 85.0
-}
-```
+- **Sources**: Metadata about the document (Grade, Subject, Topic).
+- **Chunks**: Text segments linked to a Source.
+- **Questions**: Generated questions linked to a Chunk, with difficulty levels.
+- **StudentProgress**: Tracks student mastery for a specific Source, current difficulty, and performance stats.
+- **StudentAnswers**: Log of all student responses for analytics.
 
-## 8. Adaptive Difficulty Logic
-The engine monitors student accuracy to ensure an optimal "Flow State" in learning:
-- **Starting Point**: Every student begins at the `Easy` level.
-- **Promotion**: A correct answer at the current level promotes the student (`Easy` → `Medium` → `Hard`).
-- **Demotion**: An incorrect answer reduces the challenge (`Hard` → `Medium` → `Easy`).
-- **Fallback Logic**: If the system runs out of questions for a specific difficulty, it automatically falls back to adjacent levels to ensure the quiz continues seamlessly.
+## 🧠 Core Logics
 
-## 9. Sample Outputs
-The system produces structured JSON questions from unformatted PDF text:
-```json
-{
-  "question": "What is the primary function of mitochondria?",
-  "type": "MCQ",
-  "options": ["Energy production", "Protein synthesis", "Waste disposal"],
-  "answer": "Energy production",
-  "difficulty": "medium"
-}
-```
+### Adaptive Difficulty Adjustment
+The system uses a state-based difficulty model:
+- **Starts at "Easy"**.
+- **Correct Answer**: Promotes difficulty (`Easy` -> `Medium` -> `Hard`).
+- **Incorrect Answer**: Demotes difficulty (`Hard` -> `Medium` -> `Easy`).
 
-## 10. Running the Project Locally
-Run the development server with auto-reload:
-```bash
-uvicorn app.main:app --reload --port 8000
-```
-The API documentation will be available at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
+### Question Fallback Mechanism
+If no questions exist for the target difficulty, the system searches in a fallback order:
+- **Hard**: `[Hard, Medium, Easy]`
+- **Medium**: `[Medium, Hard, Easy]`
+- **Easy**: `[Easy, Medium, Hard]`
 
-## 11. Demo Instructions
-1. **Upload**: Use the `/upload.html` UI to upload a PDF (e.g., `peblo_pdf_grade3_science_plants_animals.pdf`).
-2. **Generate**: Go to `/generate.html`, enter the Source ID, and wait for the LLM to process chunks.
-3. **Task Quiz**: Navigate to `/quiz.html`, provide your name and the Source ID to begin the adaptive session.
+## 🚀 Recent Improvements & Bug Fixes
+
+- **Database Management**: Ensured all routes correctly close database sessions via `Depends(get_db)` or explicit `finally` blocks.
+- **Progress Tracking**: Fixed a bug where `StudentProgress` was not correctly filtered by both `student_id` and `source_id`.
+- **API Rate Handling**: Implemented batching (3 chunks per request) and retry logic (HTTP 429) in the question generation pipeline.
+- **Response Validation**: Robust regex-based JSON extraction from LLM responses.
+
+## 🚧 Challenges & Solutions
+
+- **LLM Output Consistency**: Prompted LLM for strict JSON formats and added manual parsing logic to handle markdown blocks.
+- **Rate Limiting**: Introduced 5-second delays and exponential-like retries for Gemini API limits.
+- **State Management**: Used SQLAlchemy's `flag_modified` to ensure JSON-type `difficulty_stats` are correctly persisted.
+
+## 🔮 Future Scope
+
+- **RAG Implementation**: Use vector embeddings (FAISS/Chroma) for more precise question context retrieval.
+- **Authentication**: Add JWT-based user auth for teachers and students.
+- **Advanced Analytics**: Visual dashboards for student progress and topic-wise mastery.
+- **Support for More File Types**: DOCX, Images (via OCR), and YouTube transcripts.
